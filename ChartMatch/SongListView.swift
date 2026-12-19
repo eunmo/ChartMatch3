@@ -9,6 +9,7 @@ import SwiftUI
 
 struct SongListView: View {
     @EnvironmentObject private var songs: CurrentSongs
+    @StateObject private var artwork = ArtworkStore()
     var title: String
     var canMakePlaylist = false
     @State private var makingPlaylist = false
@@ -17,62 +18,82 @@ struct SongListView: View {
     var body: some View {
         List {
             Section {
-                if songs.loading {
-                    Text("Loading...")
-                } else {
-                    Button("Refresh") {
+                HStack(spacing: 10) {
+                    ActionButton(title: songs.loading ? "Loading" : "Refresh", systemImage: "arrow.clockwise", busy: songs.loading) {
                         songs.refresh()
                     }
-                }
-                if !songs.songs.isEmpty {
-                    Button("Add to queue") {
+                    ActionButton(title: "Add to queue", systemImage: "text.line.last.and.arrowtriangle.forward") {
                         queueSongs(songs.songs)
                     }
+                    .disabled(songs.songs.isEmpty)
+                    .opacity(songs.songs.isEmpty ? 0.4 : 1)
                     if canMakePlaylist {
-                        if makingPlaylist {
-                            Text("Updating playlist...")
-                        } else {
-                            Button("Update playlist") {
-                                makingPlaylist = true
-                                let chart = songs.songs
-                                Task {
-                                    let start = Date()
-                                    var message: String
-                                    do {
-                                        message = try await updatePlaylist(name: title, songs: chart)
-                                    } catch {
-                                        message = "Failed: \(error.localizedDescription)"
-                                    }
-                                    message += String(format: " (%.1fs)", Date().timeIntervalSince(start))
-                                    makingPlaylist = false
-                                    playlistResult = message
-                                }
-                            }
-                        }
+                        ActionButton(title: makingPlaylist ? "Updating" : "Playlist", systemImage: "music.note.list", busy: makingPlaylist, action: updatePlaylistTapped)
+                            .disabled(songs.songs.isEmpty)
+                            .opacity(songs.songs.isEmpty ? 0.4 : 1)
                     }
                 }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
             }
-            Section(header: Text("Singles")) {
-                ForEach(songs.songs) { song in
-                    Button(action: {
-                        playSongs(songs.songsFrom(song))
-                    }) {
-                        SongListCellView(song: song)
+
+            if !songs.songs.isEmpty {
+                Section {
+                    ForEach(songs.songs) { song in
+                        Button {
+                            playSongs(songs.songsFrom(song))
+                        } label: {
+                            ChartRow(rank: song.rank, title: song.name, artist: song.artist,
+                                     artwork: artwork.artworks[song.id])
+                        }
+                        .buttonStyle(.plain)
                     }
+                } header: {
+                    Text("\(songs.songs.count) singles")
+                } footer: {
+                    Text("Tap a song to play the chart from there.")
                 }
             }
         }
-        .navigationBarTitle(Text(verbatim: title))
+        .listStyle(.insetGrouped)
+        .overlay {
+            if songs.songs.isEmpty && !songs.loading {
+                ContentUnavailableView("No chart loaded", systemImage: "music.note.list",
+                                       description: Text("Tap Refresh to load it."))
+                    .padding(.top, 120)
+            }
+        }
+        .navigationTitle(Text(verbatim: title))
+        .task(id: songs.songs.map(\.id)) {
+            await artwork.loadSongs(songs.songs.map(\.id))
+        }
         .alert(playlistResult ?? "", isPresented: Binding(
             get: { playlistResult != nil },
             set: { if !$0 { playlistResult = nil } })) {
             Button("OK") {}
         }
     }
+
+    private func updatePlaylistTapped() {
+        makingPlaylist = true
+        let chart = songs.songs
+        Task {
+            let start = Date()
+            var message: String
+            do {
+                message = try await updatePlaylist(name: title, songs: chart)
+            } catch {
+                message = "Failed: \(error.localizedDescription)"
+            }
+            message += String(format: " (%.1fs)", Date().timeIntervalSince(start))
+            makingPlaylist = false
+            playlistResult = message
+        }
+    }
 }
 
-struct SongListView_Previews: PreviewProvider {
-    static var previews: some View {
+#Preview {
+    NavigationStack {
         SongListView(title: "Title").environmentObject(CurrentSongs(.current))
     }
 }

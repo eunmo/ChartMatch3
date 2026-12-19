@@ -11,7 +11,14 @@ import UserNotifications
 class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey : Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert], completionHandler: {_,_  in})
+        #if DEBUG
+        let demoLaunch = ProcessInfo.processInfo.arguments.contains("-demo")
+        #else
+        let demoLaunch = false
+        #endif
+        if !demoLaunch {
+            UNUserNotificationCenter.current().requestAuthorization(options: [.alert], completionHandler: {_,_  in})
+        }
         application.registerForRemoteNotifications()
         return true
     }
