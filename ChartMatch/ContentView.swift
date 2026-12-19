@@ -24,7 +24,7 @@ struct ContentView: View {
                     NavigationLink {
                         AlbumListView().environmentObject(albums)
                     } label: {
-                        MenuRow(title: "Current Albums", systemImage: "opticaldisc.fill")
+                        MenuRow(title: "Current Albums", systemImage: "opticaldisc")
                     }
                     NavigationLink {
                         SongListView(title: "Random Shuffle").environmentObject(shuffle)
